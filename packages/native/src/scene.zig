@@ -149,11 +149,11 @@ pub const ScrollState = struct {
         self.stuck = self.max[axis] <= 1 or self.offset[axis] == self.followEdge(axis);
     }
 
-    /// A REAPPLY target in whole cells, as offsets round: +inf, or a position at or past a positive
+    /// A non-negative REAPPLY target in whole cells: +inf, or a position at or past a positive
     /// max once the node was laid out, is the end, which lands at the new max.
     fn targetOf(self: *const ScrollState, axis: usize, position: f64) f64 {
         const end = position > 0 and position >= self.max[axis] and self.extent[axis] > 0;
-        return if (end) std.math.inf(f64) else @floor(position + 0.5);
+        return if (end) std.math.inf(f64) else @max(0, @floor(position + 0.5));
     }
 
     /// The viewport size along an axis without its padding.
@@ -1495,7 +1495,10 @@ pub const Scene = struct {
             // A scroll to the end ends a held anchor, so the view reaches the end.
             if (state.target[axis] == std.math.inf(f64)) state.anchor = null;
         }
-        if (reapply) self.aim(value, positions) else self.moveTo(value, positions);
+        if (reapply) {
+            const keep_follow_target = if (state.followAxis()) |axis| relative[axis] and target[axis] == 0 else false;
+            self.aim(value, positions, keep_follow_target);
+        } else self.moveTo(value, positions);
     }
 
     /// INTO_VIEW, ANCHOR, and LAYOUT requests; see ot_scene_scroll_request.
@@ -1519,7 +1522,7 @@ pub const Scene = struct {
                 const reveal: ScrollState.Reveal = .{ .node = target.?.scene_node.?.handle, .alignment = alignment, .inset = @floatFromInt(inset) };
                 state.target = @splat(null);
                 state.reveal = reveal;
-                if (placed_node) self.aim(value, state.revealOffsets(reveal, bounds.?)) else state.request_frame = self.nextFrame();
+                if (placed_node) self.aim(value, state.revealOffsets(reveal, bounds.?), false) else state.request_frame = self.nextFrame();
             },
             api.OT_SCENE_SCROLL_REQUEST_ANCHOR => state.anchor = if (bounds) |at| .{
                 .node = target.?.scene_node.?.handle,
@@ -1536,12 +1539,12 @@ pub const Scene = struct {
     /// Scrolls to a request's positions now and stamps it for the next frame's solves. A request
     /// that the view reached and that left it stuck, at its follow edge or in a noise range, is
     /// the sticky rule's: it keeps no target on the follow axis.
-    fn aim(self: *Scene, value: *native.NativeRenderable, positions: [2]f64) void {
+    fn aim(self: *Scene, value: *native.NativeRenderable, positions: [2]f64, keep_follow_target: bool) void {
         const state = value.scene_node.?.scroll.?;
         state.request_frame = self.nextFrame();
         self.moveTo(value, positions);
         const axis = state.followAxis() orelse return;
-        if (!state.stuck or @floor(positions[axis] + 0.5) != state.offset[axis]) return;
+        if (keep_follow_target or !state.stuck or @floor(positions[axis] + 0.5) != state.offset[axis]) return;
         state.target[axis] = null;
         state.reveal = null;
     }

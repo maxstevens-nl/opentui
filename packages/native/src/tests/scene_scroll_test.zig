@@ -339,6 +339,8 @@ test "Scene scroll node follows its sticky edge as the reference model does" {
         // A target that leaves the view stuck follows the sticky rule: as row A, a scroll to 0 in
         // a noise range keeps following through growth in the same frame.
         .{ .ops = &.{ .{ .rows = 11 }, .{ .ask = .{ .to = 0, .rows = 20 } }, .{ .rows = 25 } }, .offset = 15 },
+        // #1975: an up request past the start still holds there when a bottom-sticky box grows.
+        .{ .ops = &.{ .{ .rows = 8 }, .{ .ask = .{ .to = -2, .by = true, .rows = 30 } }, .{ .rows = 35 } }, .offset = 0 },
         // A target away from the edge lands against the grown range and leaves the view there.
         .{ .ops = &.{ .{ .rows = 20 }, .{ .ask = .{ .to = 3, .rows = 30 } }, .{ .rows = 35 } }, .offset = 3 },
         // The target lasts one frame: the next growth follows the sticky rule alone.
